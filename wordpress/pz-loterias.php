@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.7
+ * Version: 1.0.8
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -17,7 +17,7 @@ define('PZL_PAGE_URL', 'https://pluralidadz.com/loteria/');
 define('PZL_CAT', 2103);             // Tendencias
 define('PZL_AUTHOR', 130);           // Redacción Tendencias Pluralidad Z
 define('PZL_TTL', 600);
-define('PZL_PLANTILLA', 2);          // súbelo al cambiar el texto de las notas              // segundos entre descargas
+define('PZL_PLANTILLA', 3);          // súbelo al cambiar el texto de las notas              // segundos entre descargas
 
 /* ───────────── fechas en español ───────────── */
 
@@ -450,6 +450,9 @@ function pzl_nota_html($f, $lista, $d) {
 	}
 	$h = '<p>Estos son los números ganadores de los sorteos del ' . esc_html(pzl_fecha_larga($f)) . ': ' . esc_html(pzl_lista($nombres)) . '.</p>';
 	$h .= '<p>¿Compraste billete? En la página de <a href="' . esc_url(PZL_PAGE_URL) . '">resultados de las loterías de Colombia</a> de Pluralidad Z puedes escribir tu número y revisarlo contra el premio mayor y los premios secos de las 15 loterías del país.</p>';
+	if ($img = pzl_imagen()) { // la imagen de portada también va después del segundo párrafo
+		$h .= '<figure class="wp-block-image size-large">' . wp_get_attachment_image($img, 'large', false, ['class' => 'wp-image-' . $img]) . '</figure>';
+	}
 	foreach ($lista as $s) {
 		$l = pzl_lot($d, $s['l']);
 		$n = $l ? $l['n'] : $s['l'];
