@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.3
+ * Version: 1.0.4
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -186,6 +186,51 @@ add_filter('cron_schedules', function ($s) {
 	return $s;
 });
 add_action('pzl_cron', 'pzl_trabajo');
+
+/*
+ * Respaldo por si el cron de WordPress no corre: cualquier solicitud que llegue a PHP
+ * (redacción en wp-admin, buscadores, visitas sin caché) revisa como máximo cada 10 minutos,
+ * después de entregar la respuesta, sin hacer esperar a nadie.
+ */
+add_action('init', function () {
+	if (wp_doing_cron() || get_transient('pzl_intento')) {
+		return;
+	}
+	set_transient('pzl_intento', 1, PZL_TTL);
+	add_action('shutdown', function () {
+		if (function_exists('fastcgi_finish_request')) {
+			fastcgi_finish_request();
+		} elseif (function_exists('litespeed_finish_request')) {
+			litespeed_finish_request();
+		} else {
+			return; // sin forma de liberar al visitante: se deja para la próxima
+		}
+		ignore_user_abort(true);
+		pzl_trabajo();
+	}, 1000);
+});
+
+/*
+ * Aviso de las tareas que actualizan resultados.json: GET /wp-json/pzl/v1/ping
+ * Solo hace que el sitio vuelva a leer el archivo público de GitHub (máximo una vez cada 30 s).
+ */
+add_action('rest_api_init', function () {
+	register_rest_route('pzl/v1', '/ping', [
+		'methods' => 'GET',
+		'permission_callback' => '__return_true',
+		'callback' => function () {
+			if (!get_transient('pzl_ping')) {
+				set_transient('pzl_ping', 1, 30);
+				delete_transient('pzl_lock');
+				pzl_trabajo();
+			}
+			$d = pzl_data();
+			$res = new WP_REST_Response(['ok' => true, 'datos' => pzl_stamp($d), 'notas' => count((array) get_option('pzl_notas', []))]);
+			$res->header('Cache-Control', 'no-store');
+			return $res;
+		},
+	]);
+});
 add_action('init', function () {
 	if (!wp_next_scheduled('pzl_cron')) {
 		wp_schedule_event(time() + 60, 'pzl10', 'pzl_cron');
