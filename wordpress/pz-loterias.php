@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -168,8 +168,10 @@ function pzl_purgar($id) {
 		rocket_clean_post($id); // AccelerateWP / WP Rocket
 	}
 	do_action('litespeed_purge_post', $id);
-	if (class_exists('\RankMath\Sitemap\Cache_Watcher') && method_exists('\RankMath\Sitemap\Cache_Watcher', 'invalidate_post')) {
-		\RankMath\Sitemap\Cache_Watcher::invalidate_post($id);
+	// Mapa del sitio de Rank Math: se borra su copia de ese tipo (página o entrada) y del índice.
+	if (is_callable(['\RankMath\Sitemap\Cache', 'invalidate_storage'])) {
+		\RankMath\Sitemap\Cache::invalidate_storage(get_post_type($id));
+		\RankMath\Sitemap\Cache::invalidate_storage('1');
 	}
 	$p = get_post($id);
 	if ($p) {
