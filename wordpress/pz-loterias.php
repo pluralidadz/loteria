@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -631,6 +631,29 @@ function pzl_admin() {
 	echo '<p><button class="button button-primary" name="pzl_ahora" value="1">Actualizar ahora</button></p></form></div>';
 }
 
+/* ───────────── Mapas del sitio de Rank Math al día ───────────── */
+
+/*
+ * Rank Math solo borra la copia de sus mapas (entradas y Google News) cuando la nota se guarda
+ * desde wp-admin o el cron. Las que entran por la API o el importador quedaban fuera. Aquí se
+ * borra la copia completa cada vez que se publica, actualiza o despublica una entrada pública,
+ * venga de donde venga; Rank Math la vuelve a generar en la siguiente visita al mapa.
+ */
+function pzl_limpiar_mapas() {
+	if (is_callable(['\RankMath\Sitemap\Cache', 'invalidate_storage'])) {
+		\RankMath\Sitemap\Cache::invalidate_storage();
+		return true;
+	}
+	return false;
+}
+add_action('transition_post_status', function ($nuevo, $viejo, $post) {
+	if (($nuevo === 'publish' || $viejo === 'publish') && !wp_is_post_revision($post) && is_post_type_viewable($post->post_type)) {
+		if (!has_action('shutdown', 'pzl_limpiar_mapas')) {
+			add_action('shutdown', 'pzl_limpiar_mapas', 5);
+		}
+	}
+}, 10, 3);
+
 /* ───────────── Herramientas › Cron (diagnóstico) ───────────── */
 
 add_action('admin_menu', function () {
@@ -674,6 +697,9 @@ function pzl_cron_admin() {
 		list($hook, $ts, $sig) = explode('|', sanitize_text_field(wp_unslash($_POST['pzl_correr'])));
 		echo '<div class="notice notice-info"><p><b>' . esc_html($hook) . '</b>: ' . esc_html(pzl_cron_correr($hook, (int) $ts, $sig)) . '</p></div>';
 	}
+	if (isset($_POST['pzl_mapas']) && check_admin_referer('pzl_cron')) {
+		echo '<div class="notice notice-success"><p>' . (pzl_limpiar_mapas() ? 'Copia de los mapas del sitio borrada: Rank Math los genera de nuevo.' : 'Rank Math no está disponible.') . '</p></div>';
+	}
 	if (isset($_POST['pzl_quitar_bloqueo']) && check_admin_referer('pzl_cron')) {
 		delete_transient('doing_cron');
 		echo '<div class="notice notice-success"><p>Bloqueo del cron quitado.</p></div>';
@@ -698,7 +724,7 @@ function pzl_cron_admin() {
 	echo '<p id="pzl-cron-resumen">Eventos en cola: <b>' . count($filas) . '</b> · atrasados: <b>' . count($atrasados) . '</b></p>';
 	echo '<form method="post">';
 	wp_nonce_field('pzl_cron');
-	echo '<p><button class="button" name="pzl_quitar_bloqueo" value="1">Quitar bloqueo del cron</button></p>';
+	echo '<p><button class="button" name="pzl_quitar_bloqueo" value="1">Quitar bloqueo del cron</button> <button class="button" name="pzl_mapas" value="1">Limpiar mapas del sitio</button></p>';
 	echo '<table class="widefat striped" id="pzl-cron-tabla"><thead><tr><th>Debía correr</th><th>Atraso</th><th>Evento</th><th>Frecuencia</th><th>¿Tiene función?</th><th></th></tr></thead><tbody>';
 	foreach (array_slice($filas, 0, 80) as $f) {
 		$atraso = $now - $f[0];
