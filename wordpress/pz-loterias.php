@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.5
+ * Version: 1.0.6
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -16,7 +16,6 @@ define('PZL_PAGE', 99538);           // pluralidadz.com/loteria/
 define('PZL_PAGE_URL', 'https://pluralidadz.com/loteria/');
 define('PZL_CAT', 2103);             // Tendencias
 define('PZL_AUTHOR', 130);           // Redacción Tendencias Pluralidad Z
-define('PZL_IMG_URL', 'https://raw.githubusercontent.com/pluralidadz/loteria/main/wordpress/destacada-loterias.png');
 define('PZL_TTL', 600);
 define('PZL_PLANTILLA', 2);          // súbelo al cambiar el texto de las notas              // segundos entre descargas
 
@@ -437,23 +436,10 @@ add_action('wp_head', function () {
 
 /* ───────────── nota de resultados de cada noche ───────────── */
 
-/** Imagen destacada de las notas: se descarga una sola vez a Medios. */
+/** Imagen destacada de las notas: la que la redacción elija en Herramientas › Loterías (ID de Medios). */
 function pzl_imagen() {
 	$id = (int) get_option('pzl_img');
-	if ($id && get_post($id)) {
-		return $id;
-	}
-	require_once ABSPATH . 'wp-admin/includes/media.php';
-	require_once ABSPATH . 'wp-admin/includes/file.php';
-	require_once ABSPATH . 'wp-admin/includes/image.php';
-	$id = media_sideload_image(PZL_IMG_URL, 0, 'Resultados de las loterías de Colombia', 'id');
-	if (is_wp_error($id)) {
-		update_option('pzl_error', current_time('mysql') . ' · imagen: ' . $id->get_error_message(), false);
-		return 0;
-	}
-	update_post_meta($id, '_wp_attachment_image_alt', 'Resultados de las loterías de Colombia en Pluralidad Z');
-	update_option('pzl_img', (int) $id, false);
-	return (int) $id;
+	return ($id && wp_attachment_is_image($id)) ? $id : 0;
 }
 
 function pzl_nota_html($f, $lista, $d) {
@@ -588,6 +574,15 @@ function pzl_admin() {
 	if (!current_user_can('manage_options')) {
 		return;
 	}
+	if (isset($_POST['pzl_img_guardar']) && check_admin_referer('pzl_img')) {
+		$id = (int) ($_POST['pzl_img'] ?? 0);
+		if ($id && !wp_attachment_is_image($id)) {
+			echo '<div class="notice notice-error"><p>Ese ID no es una imagen de Medios.</p></div>';
+		} else {
+			update_option('pzl_img', $id, false);
+			echo '<div class="notice notice-success"><p>' . ($id ? 'Imagen guardada para las próximas notas.' : 'Las próximas notas saldrán sin imagen destacada.') . '</p></div>';
+		}
+	}
 	if (isset($_POST['pzl_ahora']) && check_admin_referer('pzl_ahora')) {
 		delete_transient('pzl_lock');
 		pzl_trabajo();
@@ -610,7 +605,16 @@ function pzl_admin() {
 	foreach ((array) get_option('pzl_notas', []) as $f => $n) {
 		echo '<li>' . esc_html($f) . ': <a href="' . esc_url(get_permalink($n['id'])) . '">' . esc_html(get_the_title($n['id'])) . '</a></li>';
 	}
-	echo '</ul><form method="post">';
+	echo '</ul>';
+	$img = pzl_imagen();
+	echo '<h2>Imagen destacada de las notas</h2><form method="post">';
+	wp_nonce_field('pzl_img');
+	echo '<p>Sube la imagen en Medios y escribe aquí su ID (aparece en la dirección al abrirla: <code>item=123</code>). Vacío o 0: sin imagen.</p>';
+	echo '<p><input type="number" min="0" name="pzl_img" value="' . esc_attr($img ?: '') . '"> <button class="button" name="pzl_img_guardar" value="1">Guardar</button></p>';
+	if ($img) {
+		echo wp_get_attachment_image($img, 'medium');
+	}
+	echo '</form><form method="post">';
 	wp_nonce_field('pzl_ahora');
 	echo '<p><button class="button button-primary" name="pzl_ahora" value="1">Actualizar ahora</button></p></form></div>';
 }

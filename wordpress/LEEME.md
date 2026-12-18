@@ -5,4 +5,4 @@
 - escribe los resultados en el HTML de pluralidadz.com/loteria/ para que Google los lea, y marca la página como actualizada cuando hay sorteos nuevos;
 - publica (o actualiza) la nota "Resultados de las loterías del [fecha]" en Tendencias.
 
-`destacada-loterias.png` es la imagen destacada de esas notas. Las tareas de resultados no tocan esta carpeta.
+La imagen destacada la elige la redacción en Herramientas › Loterías. Las tareas de resultados no tocan esta carpeta.
