@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.9
+ * Version: 1.1.0
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -629,4 +629,81 @@ function pzl_admin() {
 	echo '</form><form method="post">';
 	wp_nonce_field('pzl_ahora');
 	echo '<p><button class="button button-primary" name="pzl_ahora" value="1">Actualizar ahora</button></p></form></div>';
+}
+
+/* ───────────── Herramientas › Cron (diagnóstico) ───────────── */
+
+add_action('admin_menu', function () {
+	add_management_page('Diagnóstico del cron', 'Cron (diagnóstico)', 'manage_options', 'pz-cron', 'pzl_cron_admin');
+});
+
+/** Corre un solo evento atrasado y guarda lo que pase, incluso un error fatal. */
+function pzl_cron_correr($hook, $ts, $sig) {
+	$crons = _get_cron_array();
+	if (empty($crons[$ts][$hook][$sig])) {
+		return 'Ese evento ya no está en la cola.';
+	}
+	$ev = $crons[$ts][$hook][$sig];
+	update_option('pzl_cron_prueba', ['hook' => $hook, 'inicio' => microtime(true), 'fin' => null], false);
+	register_shutdown_function(function () use ($hook) {
+		$p = get_option('pzl_cron_prueba');
+		if (is_array($p) && $p['hook'] === $hook && $p['fin'] === null) {
+			$e = error_get_last();
+			$p['fatal'] = $e ? ($e['message'] . ' en ' . $e['file'] . ':' . $e['line']) : 'se detuvo sin mensaje (¿tiempo o memoria?)';
+			$p['fin'] = microtime(true);
+			update_option('pzl_cron_prueba', $p, false);
+		}
+	});
+	$t0 = microtime(true);
+	try {
+		do_action_ref_array($hook, $ev['args']);
+		$res = 'Terminó bien en ' . round(microtime(true) - $t0, 2) . ' s.';
+	} catch (Throwable $e) {
+		$res = 'Error: ' . $e->getMessage() . ' en ' . $e->getFile() . ':' . $e->getLine();
+	}
+	update_option('pzl_cron_prueba', ['hook' => $hook, 'inicio' => $t0, 'fin' => microtime(true), 'res' => $res], false);
+	return $res;
+}
+
+function pzl_cron_admin() {
+	if (!current_user_can('manage_options')) {
+		return;
+	}
+	echo '<div class="wrap"><h1>Diagnóstico del cron</h1>';
+	if (isset($_POST['pzl_correr']) && check_admin_referer('pzl_cron')) {
+		list($hook, $ts, $sig) = explode('|', sanitize_text_field(wp_unslash($_POST['pzl_correr'])));
+		echo '<div class="notice notice-info"><p><b>' . esc_html($hook) . '</b>: ' . esc_html(pzl_cron_correr($hook, (int) $ts, $sig)) . '</p></div>';
+	}
+	if (isset($_POST['pzl_quitar_bloqueo']) && check_admin_referer('pzl_cron')) {
+		delete_transient('doing_cron');
+		echo '<div class="notice notice-success"><p>Bloqueo del cron quitado.</p></div>';
+	}
+	$p = get_option('pzl_cron_prueba');
+	if (is_array($p)) {
+		echo '<p>Última prueba: <code>' . esc_html($p['hook']) . '</code> → ' . esc_html($p['res'] ?? ($p['fatal'] ?? 'sin terminar')) . '</p>';
+	}
+	$lock = get_transient('doing_cron');
+	echo '<p id="pzl-cron-estado">DISABLE_WP_CRON: <b>' . (defined('DISABLE_WP_CRON') && DISABLE_WP_CRON ? 'sí' : 'no') . '</b> · ALTERNATE_WP_CRON: <b>' . (defined('ALTERNATE_WP_CRON') && ALTERNATE_WP_CRON ? 'sí' : 'no') . '</b> · bloqueo doing_cron: <b>' . ($lock ? esc_html(wp_date('Y-m-d H:i:s', (int) $lock)) : 'ninguno') . '</b> · ahora: ' . esc_html(wp_date('Y-m-d H:i:s')) . ' · max_execution_time: ' . esc_html(ini_get('max_execution_time')) . ' · memoria: ' . esc_html(ini_get('memory_limit')) . '</p>';
+	$crons = _get_cron_array() ?: [];
+	$now = time();
+	$filas = [];
+	foreach ($crons as $ts => $hooks) {
+		foreach ($hooks as $hook => $evs) {
+			foreach ($evs as $sig => $ev) {
+				$filas[] = [$ts, $hook, $sig, $ev['schedule'] ?: 'una vez', has_action($hook) ? 'sí' : 'NO'];
+			}
+		}
+	}
+	$atrasados = array_filter($filas, function ($f) use ($now) { return $f[0] < $now; });
+	echo '<p id="pzl-cron-resumen">Eventos en cola: <b>' . count($filas) . '</b> · atrasados: <b>' . count($atrasados) . '</b></p>';
+	echo '<form method="post">';
+	wp_nonce_field('pzl_cron');
+	echo '<p><button class="button" name="pzl_quitar_bloqueo" value="1">Quitar bloqueo del cron</button></p>';
+	echo '<table class="widefat striped" id="pzl-cron-tabla"><thead><tr><th>Debía correr</th><th>Atraso</th><th>Evento</th><th>Frecuencia</th><th>¿Tiene función?</th><th></th></tr></thead><tbody>';
+	foreach (array_slice($filas, 0, 80) as $f) {
+		$atraso = $now - $f[0];
+		echo '<tr><td>' . esc_html(wp_date('Y-m-d H:i', $f[0])) . '</td><td>' . ($atraso > 0 ? esc_html(human_time_diff($f[0], $now)) : '—') . '</td><td><code>' . esc_html($f[1]) . '</code></td><td>' . esc_html($f[3]) . '</td><td>' . esc_html($f[4]) . '</td><td>'
+			. ($atraso > 0 ? '<button class="button button-small" name="pzl_correr" value="' . esc_attr($f[1] . '|' . $f[0] . '|' . $f[2]) . '">Correr</button>' : '') . '</td></tr>';
+	}
+	echo '</tbody></table></form></div>';
 }
