@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -124,12 +124,24 @@ function pzl_fetch($force = false) {
 	return $d;
 }
 
-/** Hay resultados nuevos: fecha de modificación de la página, cachés, nota de la noche. */
+/** Hay resultados nuevos: fecha de modificación de la página y cachés. La nota la hace pzl_trabajo(). */
 function pzl_cambio($d) {
 	pzl_tocar_pagina();
-	pzl_notas($d);
 	update_option('pzl_ultimo_cambio', current_time('mysql'), false);
+	if (!wp_next_scheduled('pzl_trabajo')) {
+		wp_schedule_single_event(time(), 'pzl_trabajo');
+	}
 }
+
+/** Revisión completa (cron o botón): descarga y crea o actualiza las notas que falten. */
+function pzl_trabajo() {
+	$d = pzl_fetch(true);
+	if ($d) {
+		pzl_notas($d);
+	}
+	return $d;
+}
+add_action('pzl_trabajo', 'pzl_trabajo');
 
 /** Cambia la fecha de modificación de la página sin volver a guardar su contenido. */
 function pzl_tocar_pagina() {
@@ -171,9 +183,7 @@ add_filter('cron_schedules', function ($s) {
 	$s['pzl10'] = ['interval' => 600, 'display' => 'Cada 10 minutos (loterías)'];
 	return $s;
 });
-add_action('pzl_cron', function () {
-	pzl_fetch(true);
-});
+add_action('pzl_cron', 'pzl_trabajo');
 add_action('init', function () {
 	if (!wp_next_scheduled('pzl_cron')) {
 		wp_schedule_event(time() + 60, 'pzl10', 'pzl_cron');
@@ -250,6 +260,7 @@ add_action('template_redirect', function () {
 			return;
 		}
 	}
+	pzl_fetch(); // antes del búfer: dentro de él solo se lee
 	ob_start('pzl_filtrar_html');
 });
 
@@ -287,7 +298,7 @@ function pzl_filtrar_html($html) {
 	if (strpos($html, 'id="pzl"') === false) {
 		return $html;
 	}
-	$d = pzl_fetch();
+	$d = pzl_data();
 	if (!$d) {
 		return $html;
 	}
@@ -532,8 +543,9 @@ function pzl_admin() {
 		return;
 	}
 	if (isset($_POST['pzl_ahora']) && check_admin_referer('pzl_ahora')) {
-		pzl_fetch(true);
-		echo '<div class="notice notice-success"><p>Resultados descargados.</p></div>';
+		delete_transient('pzl_lock');
+		pzl_trabajo();
+		echo '<div class="notice notice-success"><p>Resultados descargados y notas revisadas.</p></div>';
 	}
 	$o = get_option('pzl_data');
 	$d = pzl_data();
