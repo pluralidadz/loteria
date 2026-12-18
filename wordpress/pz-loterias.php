@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -17,7 +17,8 @@ define('PZL_PAGE_URL', 'https://pluralidadz.com/loteria/');
 define('PZL_CAT', 2103);             // Tendencias
 define('PZL_AUTHOR', 130);           // Redacción Tendencias Pluralidad Z
 define('PZL_IMG_URL', 'https://raw.githubusercontent.com/pluralidadz/loteria/main/wordpress/destacada-loterias.png');
-define('PZL_TTL', 600);              // segundos entre descargas
+define('PZL_TTL', 600);
+define('PZL_PLANTILLA', 2);          // súbelo al cambiar el texto de las notas              // segundos entre descargas
 
 /* ───────────── fechas en español ───────────── */
 
@@ -485,8 +486,6 @@ function pzl_nota_html($f, $lista, $d) {
 			$h .= '<p>El próximo sorteo de ' . esc_html(pzl_art($n)) . ' es el ' . esc_html(pzl_fecha_larga($p)) . '.</p>';
 		}
 	}
-	$h .= '<h2>Antes de cobrar</h2>';
-	$h .= '<p>Los resultados de esta nota se confirmaron en al menos dos fuentes, entre ellas las publicaciones de cada lotería y los medios que reproducen sus resultados. Antes de reclamar un premio, verifica tu billete con la lotería o con un vendedor autorizado.</p>';
 	$h .= '<p>Juega con responsabilidad. La venta de lotería está prohibida a menores de 18 años.</p>';
 	return $h;
 }
@@ -531,7 +530,7 @@ function pzl_notas($d) {
 		usort($lista, function ($a, $b) {
 			return strcmp($a['l'], $b['l']);
 		});
-		$hash = md5(wp_json_encode($lista));
+		$hash = md5(PZL_PLANTILLA . wp_json_encode($lista));
 		if (isset($hechas[$f]) && $hechas[$f]['h'] === $hash) {
 			continue;
 		}
