@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Pluralidad Z · Resultados de loterías
  * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
- * Version: 1.0.6
+ * Version: 1.0.7
  * Author: Pluralidad Z
  * Requires PHP: 7.4
  */
@@ -529,7 +529,13 @@ function pzl_notas($d) {
 			$ya = get_posts(['post_type' => 'post', 'post_status' => 'any', 'meta_key' => '_pzl_fecha', 'meta_value' => $f, 'numberposts' => 1, 'fields' => 'ids']);
 			$pid = $ya ? (int) $ya[0] : 0;
 		}
-		if ($pid && get_post_status($pid)) {
+		$estado = $pid ? get_post_status($pid) : false;
+		if ($estado && $estado !== 'publish') {
+			// La redacción la pasó a borrador, la programó o la borró: no se toca más.
+			$hechas[$f] = ['id' => $pid, 'h' => $hash];
+			continue;
+		}
+		if ($estado) {
 			wp_update_post(['ID' => $pid, 'post_title' => $titulo, 'post_content' => $cont, 'post_excerpt' => $desc]);
 		} else {
 			$dt = new DateTime($f, pzl_tz());
