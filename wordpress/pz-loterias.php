@@ -1,0 +1,554 @@
+<?php
+/**
+ * Plugin Name: Pluralidad Z · Resultados de loterías
+ * Description: Trae resultados.json de GitHub, escribe los resultados en la página de loterías para que Google los lea, marca la página como actualizada cuando hay resultados nuevos y publica la nota de resultados de cada noche.
+ * Version: 1.0.0
+ * Author: Pluralidad Z
+ * Requires PHP: 7.4
+ */
+
+if (!defined('ABSPATH')) {
+	exit;
+}
+
+define('PZL_URL', 'https://raw.githubusercontent.com/pluralidadz/loteria/main/resultados.json');
+define('PZL_PAGE', 99538);           // pluralidadz.com/loteria/
+define('PZL_PAGE_URL', 'https://pluralidadz.com/loteria/');
+define('PZL_CAT', 2103);             // Tendencias
+define('PZL_AUTHOR', 130);           // Redacción Tendencias Pluralidad Z
+define('PZL_IMG_URL', 'https://raw.githubusercontent.com/pluralidadz/loteria/main/wordpress/destacada-loterias.png');
+define('PZL_TTL', 600);              // segundos entre descargas
+
+/* ───────────── fechas en español ───────────── */
+
+function pzl_tz() {
+	return new DateTimeZone('America/Bogota');
+}
+function pzl_dia_semana($ymd) {
+	$d = new DateTime($ymd, pzl_tz());
+	return ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][(int) $d->format('N') - 1];
+}
+function pzl_mes($n) {
+	return ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][$n - 1];
+}
+/** "lunes 14 de diciembre de 2026" */
+function pzl_fecha_larga($ymd) {
+	$d = new DateTime($ymd, pzl_tz());
+	return pzl_dia_semana($ymd) . ' ' . (int) $d->format('j') . ' de ' . pzl_mes((int) $d->format('n')) . ' de ' . $d->format('Y');
+}
+/** "lun 14 dic" */
+function pzl_fecha_corta($ymd) {
+	$d = new DateTime($ymd, pzl_tz());
+	$dc = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'][(int) $d->format('N') - 1];
+	return $dc . ' ' . (int) $d->format('j') . ' ' . ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][(int) $d->format('n') - 1];
+}
+function pzl_hoy() {
+	return (new DateTime('now', pzl_tz()))->format('Y-m-d');
+}
+/** "10:30 p. m." (con ~ si la hora no está confirmada) */
+function pzl_hora($hhmm, $confirmada = true) {
+	$p = explode(':', $hhmm);
+	$h = (int) $p[0];
+	return ($confirmada ? '' : '~') . (($h % 12) ?: 12) . ':' . $p[1] . ($h < 12 ? ' a. m.' : ' p. m.');
+}
+function pzl_cop($v) {
+	return $v >= 1000000 ? '$' . number_format($v / 1000000, 0, ',', '.') . ' millones' : '$' . number_format($v, 0, ',', '.');
+}
+function pzl_corto($nombre) {
+	return preg_replace('/^Lotería (de la |del |de )?/u', '', $nombre);
+}
+function pzl_art($nombre) {
+	return (strpos($nombre, 'Lotería') === 0 ? 'la ' : 'el ') . $nombre;
+}
+function pzl_lista($items) {
+	if (count($items) < 2) {
+		return implode('', $items);
+	}
+	$ult = array_pop($items);
+	return implode(', ', $items) . ' y ' . $ult;
+}
+
+/* ───────────── datos ───────────── */
+
+function pzl_data() {
+	$o = get_option('pzl_data');
+	return (is_array($o) && isset($o['d'])) ? $o['d'] : null;
+}
+function pzl_stamp($d) {
+	return $d ? $d['meta']['actualizado'] . ' ' . ($d['meta']['hora'] ?? '00:00') : '';
+}
+
+/**
+ * Descarga resultados.json si la copia guardada tiene más de PZL_TTL segundos (o si $force).
+ * Si los datos cambiaron, marca la página como actualizada, limpia cachés y publica o actualiza la nota.
+ */
+function pzl_fetch($force = false) {
+	$o = get_option('pzl_data');
+	$old = (is_array($o) && isset($o['d'])) ? $o['d'] : null;
+	if (!$force && $old && isset($o['t']) && time() - $o['t'] < PZL_TTL) {
+		return $old;
+	}
+	if (get_transient('pzl_lock')) {
+		return $old;
+	}
+	set_transient('pzl_lock', 1, 120);
+
+	$r = wp_remote_get(PZL_URL . '?t=' . floor(time() / 60), ['timeout' => 8]);
+	$d = null;
+	if (!is_wp_error($r) && (int) wp_remote_retrieve_response_code($r) === 200) {
+		$j = json_decode(wp_remote_retrieve_body($r), true);
+		if (is_array($j) && isset($j['meta']['actualizado'], $j['loterias'], $j['sorteos']) && empty($j['meta']['muestra'])) {
+			$d = $j;
+		}
+	}
+	if (!$d) {
+		$msg = is_wp_error($r) ? $r->get_error_message() : ('HTTP ' . wp_remote_retrieve_response_code($r) . ' o archivo inválido');
+		update_option('pzl_error', current_time('mysql') . ' · ' . $msg, false);
+		if ($old) { // reintenta en 5 minutos
+			update_option('pzl_data', ['d' => $old, 't' => time() - PZL_TTL + 300], false);
+		}
+		delete_transient('pzl_lock');
+		return $old;
+	}
+	// GitHub puede servir unos minutos una copia vieja: nunca retroceder.
+	if ($old && strcmp(pzl_stamp($d), pzl_stamp($old)) < 0) {
+		$d = $old;
+	}
+	update_option('pzl_data', ['d' => $d, 't' => time()], false);
+	delete_option('pzl_error');
+	if (pzl_stamp($d) !== pzl_stamp($old)) {
+		pzl_cambio($d);
+	}
+	pzl_cambio_de_dia();
+	delete_transient('pzl_lock');
+	return $d;
+}
+
+/** Hay resultados nuevos: fecha de modificación de la página, cachés, nota de la noche. */
+function pzl_cambio($d) {
+	pzl_tocar_pagina();
+	pzl_notas($d);
+	update_option('pzl_ultimo_cambio', current_time('mysql'), false);
+}
+
+/** Cambia la fecha de modificación de la página sin volver a guardar su contenido. */
+function pzl_tocar_pagina() {
+	global $wpdb;
+	$wpdb->update(
+		$wpdb->posts,
+		['post_modified' => current_time('mysql'), 'post_modified_gmt' => current_time('mysql', 1)],
+		['ID' => PZL_PAGE]
+	);
+	pzl_purgar(PZL_PAGE);
+	update_option('pzl_dia_purgado', pzl_hoy(), false);
+}
+
+/** Al cambiar el día, el título con la fecha de hoy debe renovarse aunque no haya sorteos. */
+function pzl_cambio_de_dia() {
+	if (get_option('pzl_dia_purgado') !== pzl_hoy()) {
+		pzl_tocar_pagina();
+	}
+}
+
+function pzl_purgar($id) {
+	clean_post_cache($id);
+	if (function_exists('rocket_clean_post')) {
+		rocket_clean_post($id); // AccelerateWP / WP Rocket
+	}
+	do_action('litespeed_purge_post', $id);
+	if (class_exists('\RankMath\Sitemap\Cache_Watcher') && method_exists('\RankMath\Sitemap\Cache_Watcher', 'invalidate_post')) {
+		\RankMath\Sitemap\Cache_Watcher::invalidate_post($id);
+	}
+	$p = get_post($id);
+	if ($p) {
+		do_action('edit_post', $id, $p); // complemento de Cloudflare y otros
+	}
+}
+
+/* ───────────── cron ───────────── */
+
+add_filter('cron_schedules', function ($s) {
+	$s['pzl10'] = ['interval' => 600, 'display' => 'Cada 10 minutos (loterías)'];
+	return $s;
+});
+add_action('pzl_cron', function () {
+	pzl_fetch(true);
+});
+add_action('init', function () {
+	if (!wp_next_scheduled('pzl_cron')) {
+		wp_schedule_event(time() + 60, 'pzl10', 'pzl_cron');
+	}
+});
+register_activation_hook(__FILE__, function () {
+	// Las notas empiezan con los sorteos de ayer en adelante: nada de publicar semanas viejas.
+	if (!get_option('pzl_notas_desde')) {
+		update_option('pzl_notas_desde', (new DateTime('yesterday', pzl_tz()))->format('Y-m-d'), false);
+	}
+	if (!wp_next_scheduled('pzl_cron')) {
+		wp_schedule_event(time() + 60, 'pzl10', 'pzl_cron');
+	}
+});
+register_deactivation_hook(__FILE__, function () {
+	wp_clear_scheduled_hook('pzl_cron');
+});
+
+/* ───────────── utilidades sobre los datos ───────────── */
+
+function pzl_lot($d, $id) {
+	foreach ($d['loterias'] as $l) {
+		if ($l['id'] === $id) {
+			return $l;
+		}
+	}
+	return null;
+}
+function pzl_ultimos($d) {
+	$u = [];
+	foreach ($d['sorteos'] as $s) {
+		if (!isset($u[$s['l']]) || $s['f'] > $u[$s['l']]['f']) {
+			$u[$s['l']] = $s;
+		}
+	}
+	$u = array_values($u);
+	usort($u, function ($a, $b) {
+		return strcmp($b['f'], $a['f']);
+	});
+	return $u;
+}
+/** Próxima fecha de sorteo después de $f (usa prox si el archivo la trae). */
+function pzl_proximo($l, $f) {
+	if (!empty($l['prox']) && $l['prox'] > $f) {
+		return $l['prox'];
+	}
+	if (!isset($l['dia']) || $l['dia'] === null) {
+		return null;
+	}
+	$d = new DateTime($f, pzl_tz());
+	for ($i = 0; $i < 8; $i++) {
+		$d->modify('+1 day');
+		if ((int) $d->format('N') - 1 === (int) $l['dia']) {
+			return $d->format('Y-m-d');
+		}
+	}
+	return null;
+}
+function pzl_premio($c) {
+	if (!empty($c['v'])) {
+		return pzl_cop($c['v']) . (!empty($c['nom']) ? ' (' . $c['nom'] . ')' : '');
+	}
+	return $c['nom'] ?? 'Premio';
+}
+
+/* ───────────── página: resultados escritos en el HTML ───────────── */
+
+add_action('template_redirect', function () {
+	if (is_admin() || !is_page(PZL_PAGE)) {
+		return;
+	}
+	foreach (array_keys($_GET) as $k) { // no tocar el editor de TagDiv
+		if (strpos((string) $k, 'td') === 0) {
+			return;
+		}
+	}
+	ob_start('pzl_filtrar_html');
+});
+
+function pzl_tarjeta($s, $l) {
+	$h = '<div class="card"><div class="top"><h2 style="font-size:15px;font-weight:700;line-height:1.25;margin:0;color:#111">'
+		. esc_html($l['n']) . '</h2><span class="fe">' . esc_html(pzl_fecha_corta($s['f'])) . '</span></div>';
+	$h .= '<div class="meta">' . (!empty($s['sorteo']) ? 'Sorteo ' . (int) $s['sorteo'] . ' · ' : '')
+		. (($l['dia'] ?? null) === null ? 'sorteo extraordinario' : esc_html(pzl_dia_semana($s['f']) . ' ' . pzl_hora($l['hora'], !empty($l['hc'])))) . '</div>';
+	$h .= '<div class="nb" aria-label="' . esc_attr('Número ganador ' . $s['n'] . ', serie ' . $s['s']) . '">';
+	foreach (str_split($s['n']) as $c) {
+		$h .= '<span class="dg">' . esc_html($c) . '</span>';
+	}
+	$h .= '<span class="sr"> Serie <b>' . esc_html($s['s']) . '</b></span></div>';
+	if (!empty($s['m'])) {
+		$h .= '<div class="mayor">Premio mayor: <b>' . esc_html(pzl_cop($s['m'])) . '</b></div>';
+	}
+	if (!empty($s['nota'])) {
+		$h .= '<div class="meta">' . esc_html($s['nota']) . '</div>';
+	}
+	if (!empty($s['pend'])) {
+		$h .= '<div class="warn">Secos pendientes: aún no confirmamos la lista oficial.</div>';
+	} elseif (!empty($s['secos'])) {
+		$h .= '<details><summary>Ver ' . count($s['secos']) . ' premios secos</summary><table class="sc">';
+		foreach ($s['secos'] as $c) {
+			$h .= '<tr><td><b>' . esc_html($c['n']) . '</b></td><td>' . (!empty($c['ss']) ? 'cualquier serie' : 'serie ' . esc_html($c['s'])) . '</td><td>' . esc_html(!empty($c['v']) ? pzl_cop($c['v']) : ($c['nom'] ?? '')) . '</td></tr>';
+		}
+		$h .= '</table></details>';
+	}
+	$p = pzl_proximo($l, $s['f']);
+	$h .= '<div class="meta" style="margin-top:6px">Próximo: ' . esc_html($p ? pzl_fecha_corta($p) : 'por confirmar') . '</div>';
+	return $h . '</div>';
+}
+
+function pzl_filtrar_html($html) {
+	if (strpos($html, 'id="pzl"') === false) {
+		return $html;
+	}
+	$d = pzl_fetch();
+	if (!$d) {
+		return $html;
+	}
+	// 1. datos frescos para el script de la página
+	$a = strpos($html, 'var D=');
+	$b = $a === false ? false : strpos($html, ", SRC='", $a);
+	if ($a !== false && $b !== false) {
+		$json = str_replace('</', '<\\/', wp_json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+		$html = substr($html, 0, $a) . 'var D=' . $json . substr($html, $b);
+	}
+	// 2. fecha de actualización visible
+	$m = explode('-', $d['meta']['actualizado']);
+	$upd = 'Actualizado al ' . (int) $m[2] . ' ' . ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][(int) $m[1] - 1] . ' ' . $m[0]
+		. (!empty($d['meta']['hora']) ? ', ' . pzl_hora($d['meta']['hora']) : '');
+	$html = preg_replace('~(<span class="upd" id="pzl-upd">)[^<]*(</span>)~u', '${1}' . $upd . '${2}', $html, 1);
+	// 3. fuera el aviso de muestra y título principal como H1
+	$html = preg_replace('~<div class="demo hide" id="pzl-demo">.*?</div>~su', '<div class="demo hide" id="pzl-demo"></div>', $html, 1);
+	$html = str_replace(
+		'<h2>Resultados de las loterías de Colombia hoy</h2>',
+		'<h1 style="font-size:24px;font-weight:700;line-height:1.2;margin:0 0 .4rem;color:#111">Resultados de las loterías de Colombia hoy</h1>',
+		$html
+	);
+	// 4. tarjetas escritas en el HTML (el script las reemplaza al cargar)
+	$cards = [];
+	foreach (pzl_ultimos($d) as $s) {
+		$l = pzl_lot($d, $s['l']);
+		if ($l) {
+			$cards[] = pzl_tarjeta($s, $l);
+		}
+	}
+	$mid = (int) ceil(count($cards) / 2);
+	$html = str_replace('<div class="grid" id="pzl-grid"></div>', '<div class="grid" id="pzl-grid">' . implode('', array_slice($cards, 0, $mid)) . '</div>', $html);
+	$html = str_replace('<div class="grid" id="pzl-grid2"></div>', '<div class="grid" id="pzl-grid2">' . implode('', array_slice($cards, $mid)) . '</div>', $html);
+	return $html;
+}
+
+/* ───────────── título, descripción y datos estructurados ───────────── */
+
+function pzl_resumen_noche($d, $max = 155) {
+	$u = pzl_ultimos($d);
+	if (!$u) {
+		return '';
+	}
+	$f = $u[0]['f'];
+	$partes = [];
+	foreach ($u as $s) {
+		if ($s['f'] !== $f) {
+			continue;
+		}
+		$l = pzl_lot($d, $s['l']);
+		$partes[] = pzl_corto($l ? $l['n'] : $s['l']) . ' ' . $s['n'] . ' serie ' . $s['s'];
+	}
+	$t = 'Resultados del ' . pzl_fecha_larga($f) . ': ' . pzl_lista($partes) . '.';
+	$t2 = $t . ' Revisa tu billete en las 15 loterías.';
+	return mb_strlen($t2) <= $max ? $t2 : (mb_strlen($t) <= $max ? $t : mb_substr($t, 0, $max - 1) . '…');
+}
+
+add_filter('rank_math/frontend/title', function ($t) {
+	if (is_page(PZL_PAGE)) {
+		return 'Resultados de las loterías de hoy, ' . pzl_fecha_larga(pzl_hoy());
+	}
+	return $t;
+}, 99);
+add_filter('rank_math/frontend/description', function ($t) {
+	if (is_page(PZL_PAGE) && ($d = pzl_data())) {
+		return pzl_resumen_noche($d);
+	}
+	return $t;
+}, 99);
+add_action('wp_head', function () {
+	if (!is_page(PZL_PAGE) || !($d = pzl_data())) {
+		return;
+	}
+	$mod = $d['meta']['actualizado'] . 'T' . ($d['meta']['hora'] ?? '00:00') . ':00-05:00';
+	$ld = [
+		'@context' => 'https://schema.org',
+		'@type' => 'WebPage',
+		'@id' => PZL_PAGE_URL . '#resultados',
+		'url' => PZL_PAGE_URL,
+		'name' => 'Resultados de las loterías de Colombia hoy',
+		'description' => pzl_resumen_noche($d, 300),
+		'dateModified' => $mod,
+		'inLanguage' => 'es-CO',
+		'isPartOf' => ['@type' => 'WebSite', 'name' => 'Pluralidad Z', 'url' => 'https://pluralidadz.com/'],
+	];
+	echo '<script type="application/ld+json">' . wp_json_encode($ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "</script>\n";
+}, 99);
+
+/* ───────────── nota de resultados de cada noche ───────────── */
+
+/** Imagen destacada de las notas: se descarga una sola vez a Medios. */
+function pzl_imagen() {
+	$id = (int) get_option('pzl_img');
+	if ($id && get_post($id)) {
+		return $id;
+	}
+	require_once ABSPATH . 'wp-admin/includes/media.php';
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	require_once ABSPATH . 'wp-admin/includes/image.php';
+	$id = media_sideload_image(PZL_IMG_URL, 0, 'Resultados de las loterías de Colombia', 'id');
+	if (is_wp_error($id)) {
+		update_option('pzl_error', current_time('mysql') . ' · imagen: ' . $id->get_error_message(), false);
+		return 0;
+	}
+	update_post_meta($id, '_wp_attachment_image_alt', 'Resultados de las loterías de Colombia en Pluralidad Z');
+	update_option('pzl_img', (int) $id, false);
+	return (int) $id;
+}
+
+function pzl_nota_html($f, $lista, $d) {
+	$nombres = [];
+	foreach ($lista as $s) {
+		$l = pzl_lot($d, $s['l']);
+		$nombres[] = ($l ? $l['n'] : $s['l']) . (!empty($s['sorteo']) ? ' (sorteo ' . (int) $s['sorteo'] . ')' : '');
+	}
+	$h = '<p>Estos son los números ganadores de los sorteos del ' . esc_html(pzl_fecha_larga($f)) . ': ' . esc_html(pzl_lista($nombres)) . '.</p>';
+	$h .= '<p>¿Compraste billete? En la página de <a href="' . esc_url(PZL_PAGE_URL) . '">resultados de las loterías de Colombia</a> de Pluralidad Z puedes escribir tu número y revisarlo contra el premio mayor y los premios secos de las 15 loterías del país.</p>';
+	foreach ($lista as $s) {
+		$l = pzl_lot($d, $s['l']);
+		$n = $l ? $l['n'] : $s['l'];
+		$h .= '<h2>' . esc_html($n) . (!empty($s['sorteo']) ? ': resultado del sorteo ' . (int) $s['sorteo'] : '') . '</h2>';
+		$h .= '<p>El número ganador del premio mayor' . (!empty($s['m']) ? ', de ' . esc_html(pzl_cop($s['m'])) . ',' : '') . ' fue el <strong>' . esc_html($s['n']) . '</strong>, serie <strong>' . esc_html($s['s']) . '</strong>.</p>';
+		if (!empty($s['nota'])) {
+			$h .= '<p>' . esc_html($s['nota']) . '</p>';
+		}
+		if (!empty($s['secos']) && empty($s['pend'])) {
+			$h .= '<h3>Premios secos de ' . esc_html(pzl_art($n)) . '</h3>';
+			$h .= '<table><thead><tr><th>Premio</th><th>Número</th><th>Serie</th></tr></thead><tbody>';
+			foreach ($s['secos'] as $c) {
+				$h .= '<tr><td>' . esc_html(pzl_premio($c)) . '</td><td>' . esc_html($c['n']) . '</td><td>' . (!empty($c['ss']) ? 'Cualquier serie' : esc_html($c['s'])) . '</td></tr>';
+			}
+			$h .= '</tbody></table>';
+		} else {
+			$h .= '<p>La lista oficial de premios secos todavía no está publicada en texto. La agregaremos a esta nota apenas se confirme.</p>';
+		}
+		if ($l && ($p = pzl_proximo($l, $s['f']))) {
+			$h .= '<p>El próximo sorteo de ' . esc_html(pzl_art($n)) . ' es el ' . esc_html(pzl_fecha_larga($p)) . '.</p>';
+		}
+	}
+	$h .= '<h2>Antes de cobrar</h2>';
+	$h .= '<p>Los resultados de esta nota se confirmaron en al menos dos fuentes, entre ellas las publicaciones de cada lotería y los medios que reproducen sus resultados. Antes de reclamar un premio, verifica tu billete con la lotería o con un vendedor autorizado.</p>';
+	$h .= '<p>Juega con responsabilidad. La venta de lotería está prohibida a menores de 18 años.</p>';
+	return $h;
+}
+
+function pzl_nota_titulo($f, $lista, $d) {
+	$n = [];
+	foreach ($lista as $s) {
+		$l = pzl_lot($d, $s['l']);
+		$n[] = pzl_corto($l ? $l['n'] : $s['l']);
+	}
+	return 'Resultados de las loterías del ' . pzl_fecha_larga($f) . ': ' . pzl_lista($n);
+}
+
+function pzl_nota_desc($f, $lista, $d) {
+	$p = [];
+	foreach ($lista as $s) {
+		$l = pzl_lot($d, $s['l']);
+		$p[] = pzl_corto($l ? $l['n'] : $s['l']) . ' ' . $s['n'] . ' serie ' . $s['s'];
+	}
+	$t = 'Números ganadores de las loterías del ' . pzl_fecha_larga($f) . ': ' . pzl_lista($p) . '. Revisa tu billete y los secos.';
+	return mb_strlen($t) <= 160 ? $t : mb_substr($t, 0, 159) . '…';
+}
+
+function pzl_notas($d) {
+	$desde = get_option('pzl_notas_desde');
+	if (!$desde) {
+		return;
+	}
+	$min = (new DateTime('-2 days', pzl_tz()))->format('Y-m-d');
+	$por_fecha = [];
+	foreach ($d['sorteos'] as $s) {
+		$por_fecha[$s['f']][] = $s;
+	}
+	$hechas = get_option('pzl_notas', []);
+	if (!is_array($hechas)) {
+		$hechas = [];
+	}
+	foreach ($por_fecha as $f => $lista) {
+		if ($f < $desde || $f < $min) {
+			continue;
+		}
+		usort($lista, function ($a, $b) {
+			return strcmp($a['l'], $b['l']);
+		});
+		$hash = md5(wp_json_encode($lista));
+		if (isset($hechas[$f]) && $hechas[$f]['h'] === $hash) {
+			continue;
+		}
+		$titulo = pzl_nota_titulo($f, $lista, $d);
+		$cont = pzl_nota_html($f, $lista, $d);
+		$desc = pzl_nota_desc($f, $lista, $d);
+
+		$pid = isset($hechas[$f]['id']) ? (int) $hechas[$f]['id'] : 0;
+		if (!$pid) { // protección contra duplicados
+			$ya = get_posts(['post_type' => 'post', 'post_status' => 'any', 'meta_key' => '_pzl_fecha', 'meta_value' => $f, 'numberposts' => 1, 'fields' => 'ids']);
+			$pid = $ya ? (int) $ya[0] : 0;
+		}
+		if ($pid && get_post_status($pid)) {
+			wp_update_post(['ID' => $pid, 'post_title' => $titulo, 'post_content' => $cont, 'post_excerpt' => $desc]);
+		} else {
+			$dt = new DateTime($f, pzl_tz());
+			$pid = wp_insert_post([
+				'post_type' => 'post',
+				'post_status' => 'publish',
+				'post_title' => $titulo,
+				'post_name' => 'resultados-loterias-' . (int) $dt->format('j') . '-' . pzl_mes((int) $dt->format('n')) . '-' . $dt->format('Y'),
+				'post_content' => $cont,
+				'post_excerpt' => $desc,
+				'post_author' => PZL_AUTHOR,
+				'post_category' => [PZL_CAT],
+				'comment_status' => 'closed',
+				'ping_status' => 'closed',
+			], true);
+			if (is_wp_error($pid)) {
+				update_option('pzl_error', current_time('mysql') . ' · nota ' . $f . ': ' . $pid->get_error_message(), false);
+				continue;
+			}
+			update_post_meta($pid, '_pzl_fecha', $f);
+			if ($img = pzl_imagen()) {
+				set_post_thumbnail($pid, $img);
+			}
+		}
+		$dt = new DateTime($f, pzl_tz());
+		update_post_meta($pid, 'rank_math_focus_keyword', 'resultados loterías ' . (int) $dt->format('j') . ' de ' . pzl_mes((int) $dt->format('n')) . ' ' . $dt->format('Y'));
+		update_post_meta($pid, 'rank_math_description', $desc);
+		pzl_purgar($pid);
+		$hechas[$f] = ['id' => $pid, 'h' => $hash];
+	}
+	// solo se guardan las últimas 30 noches
+	krsort($hechas);
+	update_option('pzl_notas', array_slice($hechas, 0, 30, true), false);
+}
+
+/* ───────────── Herramientas › Loterías ───────────── */
+
+add_action('admin_menu', function () {
+	add_management_page('Loterías', 'Loterías', 'manage_options', 'pz-loterias', 'pzl_admin');
+});
+function pzl_admin() {
+	if (!current_user_can('manage_options')) {
+		return;
+	}
+	if (isset($_POST['pzl_ahora']) && check_admin_referer('pzl_ahora')) {
+		pzl_fetch(true);
+		echo '<div class="notice notice-success"><p>Resultados descargados.</p></div>';
+	}
+	$o = get_option('pzl_data');
+	$d = pzl_data();
+	echo '<div class="wrap"><h1>Resultados de loterías</h1>';
+	echo '<p>Archivo: <code>' . esc_html(PZL_URL) . '</code></p>';
+	echo '<p>Datos al: <b>' . esc_html($d ? pzl_stamp($d) : 'sin datos') . '</b> · descargado ' . esc_html(isset($o['t']) ? wp_date('Y-m-d H:i:s', $o['t']) : 'nunca') . '</p>';
+	echo '<p>Último cambio: ' . esc_html(get_option('pzl_ultimo_cambio', '—')) . ' · Próxima revisión: ' . esc_html(($n = wp_next_scheduled('pzl_cron')) ? wp_date('Y-m-d H:i:s', $n) : 'no programada') . '</p>';
+	if ($e = get_option('pzl_error')) {
+		echo '<p style="color:#b32d2e">Último error: ' . esc_html($e) . '</p>';
+	}
+	echo '<p>Notas desde: ' . esc_html(get_option('pzl_notas_desde', '—')) . '</p><ul>';
+	foreach ((array) get_option('pzl_notas', []) as $f => $n) {
+		echo '<li>' . esc_html($f) . ': <a href="' . esc_url(get_permalink($n['id'])) . '">' . esc_html(get_the_title($n['id'])) . '</a></li>';
+	}
+	echo '</ul><form method="post">';
+	wp_nonce_field('pzl_ahora');
+	echo '<p><button class="button button-primary" name="pzl_ahora" value="1">Actualizar ahora</button></p></form></div>';
+}
