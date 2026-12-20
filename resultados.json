@@ -1,5 +1,5 @@
 {
-"meta":{"actualizado":"2026-12-20","hora":"08:08","muestra":false},
+"meta":{"actualizado":"2026-12-20","hora":"15:51","muestra":false},
 "loterias":[
 {"id":"cundinamarca","n":"Lotería de Cundinamarca","dia":0,"hora":"22:30","hc":true},
 {"id":"tolima","n":"Lotería del Tolima","dia":0,"hora":"22:30","hc":false},
@@ -10,7 +10,7 @@
 {"id":"valle","n":"Lotería del Valle","dia":2,"hora":"22:30","hc":true},
 {"id":"bogota","n":"Lotería de Bogotá","dia":3,"hora":"22:30","hc":true},
 {"id":"quindio","n":"Lotería del Quindío","dia":3,"hora":"22:30","hc":true},
-{"id":"medellin","n":"Lotería de Medellín","dia":4,"hora":"23:00","hc":true},
+{"id":"medellin","n":"Lotería de Medellín","dia":4,"hora":"23:00","hc":true,"prox":"2026-12-26"},
 {"id":"santander","n":"Lotería de Santander","dia":4,"hora":"23:00","hc":true},
 {"id":"risaralda","n":"Lotería de Risaralda","dia":4,"hora":"23:00","hc":true},
 {"id":"boyaca","n":"Lotería de Boyacá","dia":5,"hora":"22:30","hc":false},
