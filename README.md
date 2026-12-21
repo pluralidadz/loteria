@@ -21,13 +21,20 @@ Los resultados son informativos. Antes de reclamar un premio hay que verificarlo
 7. Antes de cada commit: `python3 tools/validar.py resultados.json`. Si falla, no se publica.
 
 ## Fuentes en texto
-- Oficiales: bogota.gov.co (Lotería de Bogotá), loteriadelhuila.com, loteriadelrisaralda.com/resultados, extradecolombia.com.co.
+- Oficiales (miralas primero: suelen publicar la lista completa en texto la misma noche):
+  - Meta: loteriadelmeta.gov.co/resultados (y el acta en PDF del sorteo en loteriadelmeta.gov.co/wp-content/uploads/).
+  - Bogotá: loteriadebogota.com/resultados-sorteo/NÚMERO (la página /resultados necesita JavaScript); también bogota.gov.co.
+  - Huila: loteriadelhuila.com (una página por sorteo y "resultado del último sorteo").
+  - Cundinamarca: venta.loteriadecundinamarca.com.co/results y las actas en loteriadecundinamarca.com.co.
+  - Manizales: loteriademanizales.com y /resultados-anteriores.
+  - Cauca: loteriadelcauca.gov.co/la-loteria/ultimos-resultados.
+  - Risaralda: loteriadelrisaralda.com/resultados. Extra: extradecolombia.com.co.
 - Listas completas de secos: resultadodelaloteria.com, resultadodelchance.com, loteriasdehoy.com, loteriasdehoy.co, nacionalloteria.com, mundonets.com.
 - Para confirmar el mayor: El Tiempo, Minuto30, Noticias Caracol, Claro Sports, Blu Radio, Vanguardia, colombia.com.
 
 ## Facebook oficial (tarea "Loterías: Facebook oficial", Chrome del iMac)
 Las loterías publican sus resultados completos (mayor, serie y todos los secos) en una imagen en su página oficial de Facebook, por lo general entre 20 minutos y 3 horas después del sorteo y varias horas antes que los agregadores en texto. Esa imagen es la fuente oficial. La lee solo la tarea que usa el Chrome del iMac, donde Facebook tiene la sesión iniciada.
-- Las páginas están en `facebook.json` (id de la lotería → dirección de la página). Solo vale la página oficial de la lotería: nombre exacto, insignia de verificación o enlace desde el sitio oficial de la lotería. Nunca páginas de fans, vendedores, chances ni medios. Si falta una página, la tarea la busca, la confirma así y la agrega.
+- Las páginas están en `facebook.json` (id de la lotería → `url` de la página y `conf`, cómo se confirmó). Las 15 quedaron confirmadas el 20 dic 2026. Solo vale la página oficial de la lotería: nombre exacto, insignia de verificación o enlace desde el sitio oficial de la lotería. Nunca páginas de fans, vendedores, chances ni medios. Si falta una página, la tarea la busca, la confirma así y la agrega.
 - La publicación debe decir el número de sorteo y la fecha, y deben coincidir con el sorteo que se busca.
 - Lectura: captura la imagen con zoom por partes (mayor y premios grandes, luego cada bloque de secos), transcribe dos veces por separado y compara las dos lecturas con Python. Solo se carga si coinciden exactamente y si la cantidad de secos cuadra con el último sorteo cargado de esa lotería (o con el plan de premios que diga la imagen). Si hay una sola cifra dudosa, el sorteo queda con `pend: 1`.
 - Valores: el que dice cada fila de la imagen, en pesos brutos. Bonos y premios en especie van con `nom` y sin `v`.

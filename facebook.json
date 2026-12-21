@@ -1,4 +1,63 @@
 {
- "_nota": "id de lotería -> página oficial de Facebook. Solo páginas confirmadas (ver README, sección Facebook oficial).",
- "boyaca": "https://www.facebook.com/LoteriaDeBoyacaOficial"
+ "_nota": "id de lotería -> página oficial de Facebook. 'conf' dice cómo se confirmó (20 dic 2026). 'sitio oficial' = el sitio web de la lotería enlaza esa página; 'datos de la página' = la página declara el dominio o el correo oficial de la lotería.",
+ "cundinamarca": {
+  "url": "https://www.facebook.com/LoteriaDeCundinamarca",
+  "conf": "sitio oficial (loteriadecundinamarca.com.co guarda una captura de esa página)"
+ },
+ "tolima": {
+  "url": "https://www.facebook.com/LOTERIATOLIMA",
+  "conf": "datos de la página (loteriadeltolima.com)"
+ },
+ "cruzroja": {
+  "url": "https://www.facebook.com/loteriadelacruzroja",
+  "conf": "datos de la página (lotecruz.org.co, correo cruzrojacolombiana.org)"
+ },
+ "huila": {
+  "url": "https://www.facebook.com/LoteriaHuila",
+  "conf": "sitio oficial (loteriadelhuila.com)"
+ },
+ "manizales": {
+  "url": "https://www.facebook.com/loteriaMzles",
+  "conf": "sitio oficial (loteriademanizales.com)"
+ },
+ "meta": {
+  "url": "https://www.facebook.com/loteriadelmeta",
+  "conf": "sitio oficial (loteriadelmeta.gov.co). Ojo: no confundir con facebook.com/loteriadel.meta"
+ },
+ "valle": {
+  "url": "https://www.facebook.com/lotevalle",
+  "conf": "datos de la página (loteriadelvalle.com)"
+ },
+ "bogota": {
+  "url": "https://www.facebook.com/loteriade.bogota",
+  "conf": "sitio oficial (loteriadebogota.com)"
+ },
+ "quindio": {
+  "url": "https://www.facebook.com/loteriaquindio",
+  "conf": "datos de la página (loteriaquindio.com.co)"
+ },
+ "medellin": {
+  "url": "https://www.facebook.com/loteriademedellin",
+  "conf": "datos de la página (loteriademedellin.com.co). Ojo: hay una página no oficial de 2012 con el mismo nombre"
+ },
+ "santander": {
+  "url": "https://www.facebook.com/santanderloteria",
+  "conf": "datos de la página (loteriasantander.gov.co)"
+ },
+ "risaralda": {
+  "url": "https://www.facebook.com/loteriaderisaralda",
+  "conf": "datos de la página (loteriadelrisaralda.com). Ojo: no confundir con facebook.com/loteriadelrisaralda"
+ },
+ "boyaca": {
+  "url": "https://www.facebook.com/LoteriaDeBoyacaOficial",
+  "conf": "publica las imágenes oficiales de resultados (sorteo 4655)"
+ },
+ "cauca": {
+  "url": "https://www.facebook.com/lotecauca",
+  "conf": "sitio oficial (loteriadelcauca.gov.co)"
+ },
+ "extra": {
+  "url": "https://www.facebook.com/extradecolombia",
+  "conf": "datos de la página (Sorteo Extraordinario de Colombia Ltda)"
+ }
 }
