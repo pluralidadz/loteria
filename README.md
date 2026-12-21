@@ -13,7 +13,7 @@ Los resultados son informativos. Antes de reclamar un premio hay que verificarlo
 
 ## Reglas para publicar
 1. El número mayor y su serie se publican solo si coinciden en **dos fuentes**, una oficial cuando exista. Si no hay dos fuentes que coincidan, no se agrega el sorteo y la página lo muestra como "esperando resultado".
-2. Los secos se toman de la lista oficial o de un agregador cuya cantidad coincida con el plan de premios. Si no cuadra o solo está en imagen, el sorteo va con `pend: 1` y sin `secos`.
+2. Los secos se toman de la lista oficial (en texto, o en la imagen oficial de Facebook leída como dice la sección "Facebook oficial") o de un agregador cuya cantidad coincida con el plan de premios. Si no cuadra, el sorteo va con `pend: 1` y sin `secos`. Las tareas en la nube no pueden leer Facebook ni imágenes: para ellas, una lista que solo está en imagen sigue siendo `pend: 1`.
 3. Hay medios que confunden el mayor con un seco o un bono (por ejemplo, La Razón de México). Nunca usar una sola fuente.
 4. El valor del premio mayor (`m`) se omite si las fuentes no coinciden.
 5. Festivos: cada lotería mueve su sorteo a su manera, a veces antes y a veces después. Hay que poner `prox` con la fecha real y quitarlo cuando ya se jugó.
@@ -24,3 +24,13 @@ Los resultados son informativos. Antes de reclamar un premio hay que verificarlo
 - Oficiales: bogota.gov.co (Lotería de Bogotá), loteriadelhuila.com, loteriadelrisaralda.com/resultados, extradecolombia.com.co.
 - Listas completas de secos: resultadodelaloteria.com, resultadodelchance.com, loteriasdehoy.com, loteriasdehoy.co, nacionalloteria.com, mundonets.com.
 - Para confirmar el mayor: El Tiempo, Minuto30, Noticias Caracol, Claro Sports, Blu Radio, Vanguardia, colombia.com.
+
+## Facebook oficial (tarea "Loterías: Facebook oficial", Chrome del iMac)
+Las loterías publican sus resultados completos (mayor, serie y todos los secos) en una imagen en su página oficial de Facebook, por lo general entre 20 minutos y 3 horas después del sorteo y varias horas antes que los agregadores en texto. Esa imagen es la fuente oficial. La lee solo la tarea que usa el Chrome del iMac, donde Facebook tiene la sesión iniciada.
+- Las páginas están en `facebook.json` (id de la lotería → dirección de la página). Solo vale la página oficial de la lotería: nombre exacto, insignia de verificación o enlace desde el sitio oficial de la lotería. Nunca páginas de fans, vendedores, chances ni medios. Si falta una página, la tarea la busca, la confirma así y la agrega.
+- La publicación debe decir el número de sorteo y la fecha, y deben coincidir con el sorteo que se busca.
+- Lectura: captura la imagen con zoom por partes (mayor y premios grandes, luego cada bloque de secos), transcribe dos veces por separado y compara las dos lecturas con Python. Solo se carga si coinciden exactamente y si la cantidad de secos cuadra con el último sorteo cargado de esa lotería (o con el plan de premios que diga la imagen). Si hay una sola cifra dudosa, el sorteo queda con `pend: 1`.
+- Valores: el que dice cada fila de la imagen, en pesos brutos. Bonos y premios en especie van con `nom` y sin `v`.
+- En `src` se anota `facebook.com/<página>` además de las otras fuentes.
+- Mayor y serie: la imagen oficial cuenta como fuente oficial, pero sigue haciendo falta una segunda fuente que coincida (regla 1).
+- Si luego aparece la lista en texto en un agregador, la siguiente tarea la compara con la cargada. Si alguna cifra no coincide, gana la oficial; si la duda es sobre la lectura de la imagen, se vuelve a `pend: 1` y se avisa.
