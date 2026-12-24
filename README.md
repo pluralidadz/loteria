@@ -20,6 +20,14 @@ Los resultados son informativos. Antes de reclamar un premio hay que verificarlo
 6. Se guardan como máximo los últimos 4 sorteos de cada lotería.
 7. Antes de cada commit: `python3 tools/validar.py resultados.json`. Si falla, no se publica.
 
+## Actualizar la página y la nota (obligatorio)
+Orden del editor (24 dic 2026): cada vez que se publiquen datos nuevos, y cada vez que el editor entregue los números o la imagen de un sorteo, deben quedar actualizados los dos enlaces sin que él lo pida: https://pluralidadz.com/loteria/ y la nota "Resultados de las loterías del [fecha]". Los dos salen de `resultados.json`.
+1. Publicar `resultados.json` (commit, push y comprobación).
+2. Abrir con la herramienta de lectura web https://pluralidadz.com/wp-json/pzl/v1/ping . Es el aviso público del complemento `pz-loterias`: el sitio vuelve a leer el archivo y reescribe la nota. No es editar WordPress y está autorizado.
+3. La respuesta trae `datos` (fecha y hora). Debe coincidir con `meta.actualizado` y `meta.hora`. Si trae una anterior o es una copia guardada, esperar 5 minutos (caché de GitHub) y repetir. Si no se logra, decirlo en el informe: el sitio se pone al día solo en unos 10 a 15 minutos.
+
+Lo que entregue el editor se carga de una vez, con las mismas reglas para publicar (el mayor y la serie con una segunda fuente que coincida; la imagen transcrita dos veces y comparada). Si algo no cumple, se le dice qué falta.
+
 ## Fuentes en texto
 - Oficiales (miralas primero: suelen publicar la lista completa en texto la misma noche):
   - Meta: loteriadelmeta.gov.co/resultados (y el acta en PDF del sorteo en loteriadelmeta.gov.co/wp-content/uploads/).
