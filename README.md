@@ -26,7 +26,7 @@ Orden del editor (24 dic 2026): cada vez que se publiquen datos nuevos, y cada v
 2. Abrir con la herramienta de lectura web https://pluralidadz.com/wp-json/pzl/v1/ping . Es el aviso público del complemento `pz-loterias`: el sitio vuelve a leer el archivo y reescribe la nota. No es editar WordPress y está autorizado.
 3. La respuesta trae `datos` (fecha y hora). Debe coincidir con `meta.actualizado` y `meta.hora`. Si trae una anterior o es una copia guardada, esperar 5 minutos (caché de GitHub) y repetir. Si no se logra, decirlo en el informe: el sitio se pone al día solo en unos 10 a 15 minutos.
 
-Lo que entregue el editor se carga de una vez, con las mismas reglas para publicar (el mayor y la serie con una segunda fuente que coincida; la imagen transcrita dos veces y comparada). Si algo no cumple, se le dice qué falta.
+Lo que entregue el editor se carga de una vez. Orden del editor (25 dic 2026): las imágenes que él envía ya las verificó, así que valen sin esperar una segunda fuente (excepción a la regla 1). Se transcriben dos veces y se comparan, para no copiar mal; si una cifra no se lee con seguridad, se le pregunta. Los números que dé sin imagen siguen las reglas de siempre. Si algo no cumple, se le dice qué falta.
 
 ## Fuentes en texto
 - Oficiales (miralas primero: suelen publicar la lista completa en texto la misma noche):
