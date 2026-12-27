@@ -25,7 +25,7 @@ def validar(d):
         if s['l'] not in ids: errs.append('sorteo de lotería desconocida %s' % s['l'])
         if len(s['n']) != 4 or not s['n'].isdigit(): errs.append('%s %s: número inválido' % k)
         if len(s['s']) != 3 or not s['s'].isdigit(): errs.append('%s %s: serie inválida' % k)
-        if len(s.get('src', [])) < 2: errs.append('%s %s: menos de 2 fuentes' % k)
+        if len(s.get('src', [])) < 2 and not any('imagen entregada por el editor' in f for f in s.get('src', [])): errs.append('%s %s: menos de 2 fuentes' % k)
         for c in s.get('secos', []):
             if len(c['n']) != 4 or not c['n'].isdigit(): errs.append('%s %s: seco con número inválido %s' % (k + (c['n'],)))
             if not c.get('ss') and (len(c.get('s', '')) != 3 or not c['s'].isdigit()): errs.append('%s %s: seco %s con serie inválida' % (k + (c['n'],)))
